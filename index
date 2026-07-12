@@ -1,0 +1,537 @@
+<meta name='viewport' content='width=device-width, initial-scale=1'/><!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>بازی سلول جانوری - دو مرحله</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', Tahoma, sans-serif;
+    background: linear-gradient(135deg, #1a1a2e, #16213e, #0f3460);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px;
+    color: white;
+  }
+  h1 {
+    font-size: 1.6rem;
+    margin-bottom: 8px;
+    color: #a8d8ea;
+    text-shadow: 0 0 15px rgba(168,216,234,0.5);
+  }
+  #level-info {
+    font-size: 1.1rem;
+    margin-bottom: 8px;
+    color: #ffa500;
+    font-weight: bold;
+  }
+  #score-bar {
+    font-size: 1rem;
+    margin-bottom: 14px;
+    color: #ffd700;
+  }
+  #game-container {
+    position: relative;
+    width: 520px;
+    max-width: 100%;
+  }
+  canvas {
+    width: 100%;
+    height: auto;
+    border-radius: 50%;
+    box-shadow: 0 0 40px rgba(100,180,255,0.3);
+    display: block;
+  }
+  /* Drop zones روی canvas */
+  .drop-zone {
+    position: absolute;
+    width: 70px;
+    height: 70px;
+    border-radius: 50%;
+    border: 2.5px dashed rgba(255,255,255,0.6);
+    background: rgba(255,255,255,0.08);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.65rem;
+    color: rgba(255,255,255,0.5);
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.3s;
+    transform: translate(-50%, -50%);
+    z-index: 10;
+  }
+  .drop-zone:hover, .drop-zone.drag-over {
+    background: rgba(255,255,255,0.2);
+    border-color: #fff;
+  }
+  .drop-zone.correct {
+    background: rgba(72,199,142,0.35);
+    border-color: #48c78e;
+    border-style: solid;
+    color: white;
+    font-size: 0.7rem;
+    font-weight: bold;
+    cursor: default;
+  }
+  .drop-zone.wrong {
+    background: rgba(255,80,80,0.35);
+    border-color: #ff5050;
+    border-style: solid;
+    animation: shake 0.3s;
+  }
+  @keyframes shake {
+    0%,100%{transform:translate(-50%,-50%)}
+    25%{transform:translate(-47%,-50%)}
+    75%{transform:translate(-53%,-50%)}
+  }
+
+  /* برچسب‌های draggable */
+  #labels-container {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px;
+    margin-top: 22px;
+    min-height: 80px;
+  }
+  .drag-label {
+    width: 82px;
+    height: 82px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.8rem;
+    font-weight: bold;
+    text-align: center;
+    cursor: grab;
+    user-select: none;
+    color: white;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.4);
+    transition: transform 0.2s, box-shadow 0.2s;
+    touch-action: none;
+    padding: 8px;
+  }
+  .drag-label:hover { transform: scale(1.1); box-shadow: 0 8px 20px rgba(0,0,0,0.5); }
+  .drag-label:active { cursor: grabbing; transform: scale(1.05); }
+  .drag-label.dragging { opacity: 0.4; }
+
+  /* رنگ‌های برچسب‌ها */
+  .label-membrane  { background: radial-gradient(circle, #4fc3f7, #0288d1); }
+  .label-nucleus   { background: radial-gradient(circle, #ce93d8, #7b1fa2); }
+  .label-mito      { background: radial-gradient(circle, #ffb74d, #e65100); }
+  .label-cyto      { background: radial-gradient(circle, #a5d6a7, #2e7d32); }
+  .label-er        { background: radial-gradient(circle, #81c784, #1b5e20); }
+  .label-golgi     { background: radial-gradient(circle, #ff8a80, #c62828); }
+
+  #hint-btn {
+    margin-top: 14px;
+    padding: 8px 22px;
+    border: none;
+    border-radius: 20px;
+    background: rgba(255,255,255,0.15);
+    color: white;
+    cursor: pointer;
+    font-size: 0.85rem;
+    transition: background 0.2s;
+  }
+  #hint-btn:hover { background: rgba(255,255,255,0.28); }
+
+  /* پیام‌های overlay */
+  .overlay {
+    display: none;
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.75);
+    z-index: 999;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+  }
+  .overlay.show { display: flex; }
+  .overlay-box {
+    background: linear-gradient(135deg,#1e3c72,#2a5298);
+    border-radius: 20px;
+    padding: 40px 50px;
+    text-align: center;
+    box-shadow: 0 0 60px rgba(100,200,255,0.4);
+  }
+  .overlay-box h2 { font-size: 2rem; color: #ffd700; margin-bottom: 10px; }
+  .overlay-box p  { color: #adf; margin-bottom: 20px; }
+  .overlay-btn {
+    padding: 10px 28px;
+    border: none;
+    border-radius: 25px;
+    background: #ffd700;
+    color: #333;
+    font-size: 1rem;
+    font-weight: bold;
+    cursor: pointer;
+    margin: 5px;
+  }
+</style>
+</head>
+<body>
+
+<h1>🔬 سلول جانوری – دو مرحله</h1>
+<div id="level-info">مرحله 1 از 2</div>
+<div id="score-bar">امتیاز: <span id="score">0</span> / <span id="total">4</span></div>
+
+<div id="game-container">
+  <canvas id="cellCanvas" width="520" height="520"></canvas>
+  <div id="drop-zones"></div>
+</div>
+
+<div id="labels-container"></div>
+
+<button id="hint-btn">💡 راهنما</button>
+
+<!-- Level Complete overlay -->
+<div id="level-overlay" class="overlay">
+  <div class="overlay-box">
+    <h2>🎉 مرحله 1 تمام شد!</h2>
+    <p>آماده‌ای برای مرحله 2؟</p>
+    <button id="next-btn" class="overlay-btn">مرحله بعد</button>
+  </div>
+</div>
+
+<!-- Win overlay -->
+<div id="win-overlay" class="overlay">
+  <div class="overlay-box">
+    <h2>🏆 تبریک!</h2>
+    <p>همه مراحل رو با موفقیت گذروندی!</p>
+    <button id="restart-btn" class="overlay-btn">بازی دوباره</button>
+  </div>
+</div>
+
+<script>
+/* ───────── Canvas Drawing ───────── */
+const canvas = document.getElementById('cellCanvas');
+const ctx = canvas.getContext('2d');
+const W = 520, H = 520, CX = 260, CY = 260;
+
+function drawCell() {
+  ctx.clearRect(0, 0, W, H);
+
+  // سیتوپلاسم (پس‌زمینه سلول)
+  let gCyto = ctx.createRadialGradient(CX, CY, 30, CX, CY, 235);
+  gCyto.addColorStop(0, 'rgba(200,230,255,0.6)');
+  gCyto.addColorStop(1, 'rgba(150,200,240,0.2)');
+  ctx.beginPath();
+  ctx.ellipse(CX, CY, 235, 235, 0, 0, Math.PI*2);
+  ctx.fillStyle = gCyto;
+  ctx.fill();
+
+  // غشای سلولی
+  ctx.beginPath();
+  ctx.ellipse(CX, CY, 235, 235, 0, 0, Math.PI*2);
+  let gMem = ctx.createLinearGradient(CX-235, CY, CX+235, CY);
+  gMem.addColorStop(0, 'rgba(100,180,255,0.5)');
+  gMem.addColorStop(0.5, 'rgba(180,220,255,0.3)');
+  gMem.addColorStop(1, 'rgba(100,180,255,0.5)');
+  ctx.strokeStyle = '#4fc3f7';
+  ctx.lineWidth = 8;
+  ctx.stroke();
+
+  // شبکه آندوپلاسمی
+  ctx.save();
+  ctx.strokeStyle = 'rgba(150,220,150,0.7)';
+  ctx.lineWidth = 3;
+  for (let i = 0; i < 5; i++) {
+    ctx.beginPath();
+    ctx.moveTo(130 + i*8, 160 + i*15);
+    ctx.bezierCurveTo(150+i*5, 190+i*10, 180+i*5, 200+i*8, 200+i*4, 230+i*5);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // دستگاه گلژی
+  const golgiColors = ['rgba(255,182,193,0.8)','rgba(173,216,230,0.8)','rgba(255,160,200,0.8)','rgba(150,210,240,0.8)'];
+  for (let i = 0; i < 4; i++) {
+    ctx.beginPath();
+    ctx.ellipse(335, 270 + i*14, 40, 8, -0.2, 0, Math.PI*2);
+    ctx.fillStyle = golgiColors[i];
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(200,100,150,0.4)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  // میتوکندری (پنج تا)
+  const mitoPos = [
+    {x:375, y:130, rot:0.4},
+    {x:390, y:240, rot:-0.2},
+    {x:370, y:370, rot:0.5},
+    {x:140, y:370, rot:-0.3},
+    {x:125, y:210, rot:0.6}
+  ];
+  mitoPos.forEach(m => {
+    ctx.save();
+    ctx.translate(m.x, m.y);
+    ctx.rotate(m.rot);
+    let gM = ctx.createRadialGradient(0, 0, 5, 0, 0, 28);
+    gM.addColorStop(0, '#ffcc80');
+    gM.addColorStop(1, '#e65100');
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 28, 16, 0, 0, Math.PI*2);
+    ctx.fillStyle = gM;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,200,100,0.7)';
+    ctx.lineWidth = 1.5;
+    for (let c = -12; c <= 12; c += 8) {
+      ctx.beginPath();
+      ctx.moveTo(c, -10);
+      ctx.bezierCurveTo(c+4, -4, c-4, 4, c, 10);
+      ctx.stroke();
+    }
+    ctx.restore();
+  });
+
+  // هسته (بدون هسته‌چه)
+  let gNuc = ctx.createRadialGradient(245, 250, 10, CX, CY, 75);
+  gNuc.addColorStop(0, 'rgba(220,180,255,0.9)');
+  gNuc.addColorStop(1, 'rgba(150,80,200,0.6)');
+  ctx.beginPath();
+  ctx.ellipse(CX, CY, 75, 72, 0, 0, Math.PI*2);
+  ctx.fillStyle = gNuc;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(180,100,220,0.8)';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+}
+
+drawCell();
+
+/* ───────── Game State ───────── */
+let currentLevel = 1;
+let score = 0;
+let draggingEl = null;
+let touchLabel = null;
+let ghost = null;
+
+const levels = {
+  1: {
+    dropZones: [
+      {id: 'dz-membrane', name: 'membrane', left: '17%', top: '25%', label: 'غشای سلولی'},
+      {id: 'dz-nucleus', name: 'nucleus', left: '50%', top: '50%', label: 'هسته'},
+      {id: 'dz-mito', name: 'mito', left: '78%', top: '22%', label: 'میتوکندری'},
+      {id: 'dz-cyto', name: 'cyto', left: '50%', top: '80%', label: 'سیتوپلاسم'}
+    ],
+    labels: [
+      {name: 'membrane', class: 'label-membrane', text: 'غشای سلولی'},
+      {name: 'nucleus', class: 'label-nucleus', text: 'هسته'},
+      {name: 'mito', class: 'label-mito', text: 'میتوکندری'},
+      {name: 'cyto', class: 'label-cyto', text: 'سیتوپلاسم'}
+    ]
+  },
+  2: {
+    dropZones: [
+      {id: 'dz-membrane', name: 'membrane', left: '17%', top: '25%', label: 'غشای سلولی'},
+      {id: 'dz-nucleus', name: 'nucleus', left: '50%', top: '50%', label: 'هسته'},
+      {id: 'dz-mito', name: 'mito', left: '78%', top: '22%', label: 'میتوکندری'},
+      {id: 'dz-cyto', name: 'cyto', left: '50%', top: '80%', label: 'سیتوپلاسم'},
+      {id: 'dz-er', name: 'er', left: '28%', top: '38%', label: 'ش. آندوپلاسمی'},
+      {id: 'dz-golgi', name: 'golgi', left: '70%', top: '58%', label: 'دستگاه گلژی'}
+    ],
+    labels: [
+      {name: 'membrane', class: 'label-membrane', text: 'غشای سلولی'},
+      {name: 'nucleus', class: 'label-nucleus', text: 'هسته'},
+      {name: 'mito', class: 'label-mito', text: 'میتوکندری'},
+      {name: 'cyto', class: 'label-cyto', text: 'سیتوپلاسم'},
+      {name: 'er', class: 'label-er', text: 'ش. آندوپلاسمی'},
+      {name: 'golgi', class: 'label-golgi', text: 'دستگاه گلژی'}
+    ]
+  }
+};
+
+const labelColors = {
+  membrane: '#0288d1',
+  nucleus: '#7b1fa2',
+  mito: '#e65100',
+  cyto: '#2e7d32',
+  er: '#1b5e20',
+  golgi: '#c62828'
+};
+
+function loadLevel(level) {
+  score = 0;
+  currentLevel = level;
+  const levelData = levels[level];
+  
+  const uniqueCount = levelData.labels.length;
+  
+  document.getElementById('level-info').textContent = `مرحله ${level} از 2`;
+  document.getElementById('score').textContent = '0';
+  document.getElementById('total').textContent = uniqueCount;
+  
+  // Clear and create drop zones
+  const dzContainer = document.getElementById('drop-zones');
+  dzContainer.innerHTML = '';
+  levelData.dropZones.forEach(dz => {
+    const div = document.createElement('div');
+    div.className = 'drop-zone';
+    div.id = dz.id;
+    div.dataset.name = dz.name;
+    div.style.left = dz.left;
+    div.style.top = dz.top;
+    div.textContent = '?';
+    dzContainer.appendChild(div);
+  });
+  
+  // Clear and create labels
+  const labelsContainer = document.getElementById('labels-container');
+  labelsContainer.innerHTML = '';
+  levelData.labels.forEach(lbl => {
+    const div = document.createElement('div');
+    div.className = `drag-label ${lbl.class}`;
+    div.id = `lbl-${lbl.name}`;
+    div.dataset.name = lbl.name;
+    div.draggable = true;
+    div.textContent = lbl.text;
+    labelsContainer.appendChild(div);
+  });
+  
+  setupDragAndDrop();
+}
+
+function setupDragAndDrop() {
+  // Desktop drag events
+  document.querySelectorAll('.drag-label').forEach(lbl => {
+    lbl.addEventListener('dragstart', e => {
+      draggingEl = lbl;
+      lbl.classList.add('dragging');
+      e.dataTransfer.setData('text/plain', lbl.dataset.name);
+    });
+    lbl.addEventListener('dragend', () => lbl.classList.remove('dragging'));
+    
+    // Touch events
+    lbl.addEventListener('touchstart', handleTouchStart, {passive: false});
+    lbl.addEventListener('touchmove', handleTouchMove, {passive: false});
+    lbl.addEventListener('touchend', handleTouchEnd, {passive: false});
+  });
+
+  document.querySelectorAll('.drop-zone').forEach(dz => {
+    dz.addEventListener('dragover', e => {
+      if (dz.classList.contains('correct')) return;
+      e.preventDefault();
+      dz.classList.add('drag-over');
+    });
+    dz.addEventListener('dragleave', () => dz.classList.remove('drag-over'));
+    dz.addEventListener('drop', e => {
+      e.preventDefault();
+      dz.classList.remove('drag-over');
+      const name = e.dataTransfer.getData('text/plain');
+      handleDrop(dz, name);
+    });
+  });
+}
+
+function handleDrop(dz, name) {
+  if (dz.classList.contains('correct')) return;
+  
+  if (dz.dataset.name === name) {
+    dz.classList.add('correct');
+    dz.classList.remove('wrong');
+    
+    const levelData = levels[currentLevel];
+    const dzData = levelData.dropZones.find(d => d.id === dz.id);
+    dz.textContent = dzData.label;
+    dz.style.background = labelColors[name] + '88';
+    dz.style.borderColor = labelColors[name];
+    
+    const lbl = document.getElementById('lbl-' + name);
+    if (lbl) {
+      lbl.remove();
+      score++;
+      document.getElementById('score').textContent = score;
+    }
+    
+    if (score === levelData.labels.length) {
+      setTimeout(() => {
+        if (currentLevel === 1) {
+          document.getElementById('level-overlay').classList.add('show');
+        } else {
+          document.getElementById('win-overlay').classList.add('show');
+        }
+      }, 500);
+    }
+  } else {
+    dz.classList.add('wrong');
+    setTimeout(() => dz.classList.remove('wrong'), 600);
+  }
+}
+
+/* ───────── Touch Support ───────── */
+function handleTouchStart(e) {
+  e.preventDefault();
+  touchLabel = e.currentTarget;
+  touchLabel.classList.add('dragging');
+  ghost = touchLabel.cloneNode(true);
+  ghost.style.cssText = `position:fixed;opacity:0.75;pointer-events:none;z-index:9999;
+    width:82px;height:82px;border-radius:50%;display:flex;align-items:center;
+    justify-content:center;font-size:0.8rem;font-weight:bold;color:white;text-align:center;`;
+  ghost.className = touchLabel.className.replace('dragging','');
+  document.body.appendChild(ghost);
+  moveGhost(e.touches[0]);
+}
+
+function handleTouchMove(e) {
+  e.preventDefault();
+  if (!ghost) return;
+  moveGhost(e.touches[0]);
+  highlightDZ(e.touches[0]);
+}
+
+function handleTouchEnd(e) {
+  e.preventDefault();
+  if (!touchLabel) return;
+  const t = e.changedTouches[0];
+  if (ghost) { ghost.remove(); ghost = null; }
+  touchLabel.classList.remove('dragging');
+  const el = document.elementFromPoint(t.clientX, t.clientY);
+  const dz = el?.closest?.('.drop-zone') || (el?.classList?.contains('drop-zone') ? el : null);
+  if (dz) handleDrop(dz, touchLabel.dataset.name);
+  touchLabel = null;
+  document.querySelectorAll('.drop-zone').forEach(d => d.classList.remove('drag-over'));
+}
+
+function moveGhost(touch) {
+  ghost.style.left = (touch.clientX - 41) + 'px';
+  ghost.style.top  = (touch.clientY - 41) + 'px';
+}
+
+function highlightDZ(touch) {
+  document.querySelectorAll('.drop-zone').forEach(dz => {
+    const r = dz.getBoundingClientRect();
+    const inX = touch.clientX >= r.left && touch.clientX <= r.right;
+    const inY = touch.clientY >= r.top  && touch.clientY <= r.bottom;
+    dz.classList.toggle('drag-over', inX && inY);
+  });
+}
+
+/* ───────── Buttons ───────── */
+document.getElementById('hint-btn').addEventListener('click', () => {
+  if (currentLevel === 1) {
+    alert('راهنمای مرحله 1:\n• غشا ← لبه سلول (بالا-چپ)\n• هسته ← مرکز سلول\n• میتوکندری ← بالا-راست\n• سیتوپلاسم ← پایین مرکز');
+  } else {
+    alert('راهنمای مرحله 2:\n• غشا ← لبه بالا-چپ\n• هسته ← مرکز\n• میتوکندری ← بالا-راست\n• سیتوپلاسم ← پایین مرکز\n• ش. آندوپلاسمی ← چپ میانی\n• گلژی ← راست میانی');
+  }
+});
+
+document.getElementById('next-btn').addEventListener('click', () => {
+  document.getElementById('level-overlay').classList.remove('show');
+  loadLevel(2);
+});
+
+document.getElementById('restart-btn').addEventListener('click', () => {
+  location.reload();
+});
+
+/* ───────── Start Game ───────── */
+loadLevel(1);
+</script>
+</body>
+</html>
